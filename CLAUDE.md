@@ -58,7 +58,7 @@ js/engine/{audio,particles,storage}.js
 js/game/physics.js    integração da flecha (gravidade, arrasto, vento)   [PURO, testado]
 js/game/scoring.js    anéis, X, combo, estrelas                          [PURO, testado]
 js/game/level.js      máquina de estados: aiming → flying → settling → finished
-js/game/levels.js     os 15 níveis, em tabela declarativa
+js/game/levels.js     os 18 níveis, em tabela declarativa
 js/game/{arrow,bow,target,scenery}.js
 js/ui/hud.js          HUD desenhado no canvas (pontos, vento, luneta)
 js/ui/screens.js      menus como elementos do DOM (acessíveis por teclado)
@@ -116,7 +116,7 @@ Decisões que não são óbvias:
 
 ## Estado atual
 
-Jogo completo: 15 níveis, modo prática, progresso salvo, vento, alvos
+Jogo completo: 18 níveis, modo prática, progresso salvo, vento, alvos
 móveis, obstáculos, balões de bônus, luneta, som sintetizado. Código e
 histórico de decisões trazidos do repositório `Claude` sem alterações de
 lógica — só a extração para este repositório dedicado.

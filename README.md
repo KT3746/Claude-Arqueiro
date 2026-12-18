@@ -66,7 +66,7 @@ js/engine/            loop de passo fixo, entrada, câmera, partículas, áudio,
 js/game/physics.js    integração da flecha           (puro, testado)
 js/game/scoring.js    anéis, combo, estrelas         (puro, testado)
 js/game/level.js      máquina de estados do nível
-js/game/levels.js     os 15 níveis, em tabela
+js/game/levels.js     os 18 níveis, em tabela
 js/ui/                HUD no canvas, telas no DOM
 tests/                testes com o runner nativo do Node
 ```
