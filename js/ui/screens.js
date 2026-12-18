@@ -5,7 +5,7 @@
  * os botões são navegáveis por teclado e lidos por leitores de tela de graça.
  */
 
-import { LEVELS } from '../game/levels.js';
+import { LEVELS, dailyLevel } from '../game/levels.js';
 import { save } from '../engine/storage.js';
 import { sfx } from '../engine/audio.js';
 
@@ -56,6 +56,7 @@ export function createScreens(root, actions) {
       actionsRow.append(
         button('Jogar', () => actions.playNext(), 'primary'),
         button('Níveis', () => screens.levelSelect()),
+        button(dailyLabel(), () => actions.daily()),
         button('Prática', () => actions.practice()),
       );
       box.append(actionsRow);
@@ -142,6 +143,15 @@ export function createScreens(root, actions) {
       box.append(el('p', 'stats',
         `${hits}/${data.shots.length} no alvo · ${xs} no X · melhor combo ×${(1 + data.bestCombo * 0.5).toFixed(1)}`));
 
+      if (data.daily) {
+        box.append(el('p', 'hint-text', `Seu melhor de hoje: ${data.best} pontos. Amanhã tem um desafio novo.`));
+        const row = el('div', 'actions');
+        row.append(button('Tentar de novo', () => actions.restart(), 'primary'));
+        row.append(button('Menu', () => actions.toMenu()));
+        box.append(row);
+        return;
+      }
+
       if (!success) {
         box.append(el('p', 'hint-text', `Faça ${data.targetScore} pontos para destravar o próximo nível.`));
       } else if (data.isLast) {
@@ -178,6 +188,12 @@ function toggle(label, initial, onChange) {
   input.addEventListener('change', () => onChange(input.checked));
   wrapper.append(input, el('span', '', label));
   return wrapper;
+}
+
+/** Rótulo do botão do desafio do dia, com a melhor pontuação de hoje se houver. */
+function dailyLabel() {
+  const best = save.levelResult(dailyLevel().id).score;
+  return best > 0 ? `Desafio do dia · ${best}` : 'Desafio do dia';
 }
 
 function el(tag, className = '', text = '') {

@@ -10,7 +10,7 @@ import { save } from './engine/storage.js';
 import { sfx } from './engine/audio.js';
 
 import { createLevel } from './game/level.js';
-import { LEVELS, PRACTICE } from './game/levels.js';
+import { LEVELS, PRACTICE, dailyLevel } from './game/levels.js';
 import { PHYSICS_DT } from './game/physics.js';
 
 import { drawHud, drawHint, drawScope, drawOffscreenTarget } from './ui/hud.js';
@@ -31,6 +31,7 @@ const state = {
   level: null,
   levelIndex: 0,
   practice: false,
+  daily: false,
   motion: true,
 };
 
@@ -47,7 +48,8 @@ const screens = createScreens(ui, {
   playNext: () => startLevel(nextPlayableIndex()),
   playLevel: (index) => startLevel(index),
   practice: () => startPractice(),
-  restart: () => (state.practice ? startPractice() : startLevel(state.levelIndex)),
+  daily: () => startDaily(),
+  restart: () => (state.daily ? startDaily() : state.practice ? startPractice() : startLevel(state.levelIndex)),
   resume: () => resume(),
   toMenu: () => toMenu(),
   setMotion,
@@ -94,6 +96,7 @@ function nextPlayableIndex() {
 function startLevel(index) {
   state.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
   state.practice = false;
+  state.daily = false;
   state.level = createLevel(LEVELS[state.levelIndex], {
     camera,
     particles,
@@ -107,7 +110,18 @@ function startLevel(index) {
 
 function startPractice() {
   state.practice = true;
+  state.daily = false;
   state.level = createLevel(PRACTICE, { camera, particles, motionEnabled: state.motion });
+  particles.clear();
+  state.mode = 'playing';
+  screens.hide();
+  showPlayChrome(true);
+}
+
+function startDaily() {
+  state.practice = false;
+  state.daily = true;
+  state.level = createLevel(dailyLevel(), { camera, particles, motionEnabled: state.motion });
   particles.clear();
   state.mode = 'playing';
   screens.hide();
@@ -143,6 +157,16 @@ function finishLevel() {
 
   if (state.practice) {
     toMenu();
+    return;
+  }
+
+  if (state.daily) {
+    const spec = level.spec;
+    const record = save.recordLevel(spec.id, { stars: level.stars, score: level.score });
+    screens.result({
+      levelName: spec.name, score: level.score, stars: level.stars, shots: level.shots, bestCombo: level.bestCombo,
+      targetScore: spec.target, isLast: false, daily: true, best: record.score, record: record.improved && level.score > 0,
+    });
     return;
   }
 
@@ -317,7 +341,7 @@ function drawMenuBackdrop() {
 
 // Gancho de depuração: permite dirigir o jogo pelo console (e pelos testes
 // de navegador) sem tocar no resto da arquitetura.
-window.__game = { state, startLevel, startPractice, toMenu, pause, resume, camera, input };
+window.__game = { state, startLevel, startPractice, startDaily, toMenu, pause, resume, camera, input };
 
 loop.start();
 toMenu();

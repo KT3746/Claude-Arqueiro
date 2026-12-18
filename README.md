@@ -45,7 +45,8 @@ que multiplica os pontos em até 5×. Balões valem bônus e não gastam o tiro:
 a flecha atravessa e segue voando.
 
 Cada nível tem uma meta. Bater a meta dá 1 estrela, 130% da meta dá 2 e 165%
-dá 3. O próximo nível destrava com pelo menos 1 estrela. O progresso fica
+dá 3. O próximo nível destrava com pelo menos 1 estrela. Há também o **Desafio do dia**: uma fase sorteada pela data,
+igual para todo mundo, com a sua melhor pontuação do dia. O progresso fica
 salvo no navegador.
 
 ## Como funciona

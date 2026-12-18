@@ -226,3 +226,42 @@ export const PRACTICE = {
 export function levelByIndex(index) {
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, index))];
 }
+
+/**
+ * Desafio do dia: um nível sorteado a partir da data. Todo mundo que jogar no
+ * mesmo dia recebe o mesmo nível. Sem obstáculos e até 58 m, então sempre há
+ * tiro possível (os níveis fixos chegam a 70 m com muro).
+ */
+export function dailyLevel(date = new Date()) {
+  const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  let seed = 2166136261;
+  for (const ch of key) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const between = (a, b) => a + (b - a) * rand();
+  const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+  const distance = Math.round(between(26, 58));
+  const spec = {
+    id: `daily-${key}`,
+    name: `Desafio de ${key.slice(8, 10)}/${key.slice(5, 7)}`,
+    hint: 'O mesmo desafio para todo mundo hoje. Amanhã tem outro.',
+    distance,
+    height: round(between(1.4, 4.2)),
+    radius: round(between(0.42, 0.61), 2),
+    arrows: 6,
+    target: Math.round(54 - (distance - 26) * 0.375), // mais longe = meta menor
+    wind: { base: round(between(-4, 4)), gust: round(between(0, 3)) },
+    balloons: [],
+  };
+  if (rand() < 0.35) spec.motion = { type: 'vertical', amplitude: round(between(0.6, 1.4)), speed: round(between(0.8, 1.4)) };
+  const colors = ['#f5d23b', '#e879f9', '#7ee081'];
+  const nBalloons = 1 + Math.floor(rand() * 2);
+  for (let i = 0; i < nBalloons; i += 1) {
+    spec.balloons.push({ x: Math.round(distance * between(0.4, 0.8)), y: round(between(4, 9)), bonus: 10 + 4 * i, color: colors[i] });
+  }
+  return spec;
+}
