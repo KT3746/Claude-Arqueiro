@@ -49,6 +49,16 @@ dá 3. O próximo nível destrava com pelo menos 1 estrela. Há também o **Desa
 igual para todo mundo, com a sua melhor pontuação do dia. O progresso fica
 salvo no navegador.
 
+### Mais do que a campanha
+
+- **Infinito:** cinco flechas; cada acerto afasta e dificulta o alvo. No 9, no
+  10 ou no X a flecha volta, e a cada cinco alvos vem uma de presente.
+- **Flechas para colecionar:** as estrelas destravam visuais novos (não mudam a
+  física).
+- **Sete ambientes:** manhã, outono, entardecer, deserto, neve, noite e chuva.
+- **Tiro anterior:** o caminho da última flecha fica tracejado em amarelo, com o
+  ângulo e a força usados, para corrigir em cima dele.
+
 ## Como funciona
 
 A flecha é integrada com passo fixo (Euler semi-implícito, 1/120 s), sujeita a
@@ -67,6 +77,8 @@ js/game/physics.js    integração da flecha           (puro, testado)
 js/game/scoring.js    anéis, combo, estrelas         (puro, testado)
 js/game/level.js      máquina de estados do nível
 js/game/levels.js     os 18 níveis, em tabela
+js/game/temas.js      cores e clima de cada ambiente
+js/game/flechas.js    visuais de flecha e estrelas que pedem
 js/ui/                HUD no canvas, telas no DOM
 tests/                testes com o runner nativo do Node
 ```

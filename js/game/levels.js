@@ -269,8 +269,48 @@ export const PRACTICE = {
   guide: true,
 };
 
+/** Ambiente de cada nível, na ordem da campanha. */
+const AMBIENTES = [
+  'manha', 'manha', 'outono', 'outono', 'entardecer', 'deserto', 'deserto', 'neve', 'neve',
+  'noite', 'outono', 'entardecer', 'chuva', 'deserto', 'noite', 'neve', 'manha', 'noite',
+];
+LEVELS.forEach((level, i) => { level.tema = AMBIENTES[i]; });
+
 export function levelByIndex(index) {
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, index))];
+}
+
+/**
+ * Modo infinito: cinco flechas e um alvo que recua a cada acerto. Acertar 9 ou
+ * 10 devolve a flecha gasta; errar gasta e deixa o alvo onde está.
+ */
+export const INFINITO = {
+  id: 'infinito',
+  name: 'Modo infinito',
+  hint: 'Cada acerto afasta o alvo. No 9, no 10 ou no X a flecha volta para você.',
+  arrows: 5,
+  target: 0,
+  infinito: true,
+  ...rodadaInfinita(1),
+};
+
+/** O alvo da rodada `n` (a primeira é 1). `random` só para o teste ser estável. */
+export function rodadaInfinita(n, random = Math.random) {
+  const d = Math.min(1, (n - 1) / 20); // dificuldade: chega ao teto na rodada 21
+  const sorteio = (a, b) => a + (b - a) * random();
+  const spec = {
+    distance: Math.round(18 + d * 40 + (n > 1 ? sorteio(-3, 3) : 0)),
+    height: n > 2 ? 1.4 + sorteio(0, 1 + d * 2.4) : 1.3,
+    radius: 0.61 - d * 0.23,
+    wind: { base: n > 3 ? sorteio(-5, 5) * Math.max(0.3, d) : 0, gust: n > 5 ? d * 3 : 0 },
+    tema: ['manha', 'outono', 'entardecer', 'noite', 'neve', 'deserto', 'chuva'][Math.floor((n - 1) / 4) % 7],
+    guide: n <= 3,
+  };
+  if (n >= 8 && random() < 0.45) {
+    spec.motion = { type: 'vertical', amplitude: 0.6 + d, speed: 0.8 + d * 0.7 };
+    spec.height += 0.8;
+  }
+  return spec;
 }
 
 /**
@@ -303,6 +343,8 @@ export function dailyLevel(date = new Date()) {
     wind: { base: round(between(-4, 4)), gust: round(between(0, 3)) },
     balloons: [],
   };
+  const temas = ['manha', 'outono', 'entardecer', 'noite', 'neve', 'deserto', 'chuva'];
+  spec.tema = temas[Math.floor(date.getTime() / 864e5) % temas.length];
   if (rand() < 0.35) spec.motion = { type: 'vertical', amplitude: round(between(0.6, 1.4)), speed: round(between(0.8, 1.4)) };
   const colors = ['#f5d23b', '#e879f9', '#7ee081'];
   const nBalloons = 1 + Math.floor(rand() * 2);

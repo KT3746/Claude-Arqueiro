@@ -294,3 +294,22 @@ html, body {
   background: #0b1420;
   text-align: center;
 }
+
+/* Coleção de flechas */
+.arrow-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.arrow-card[aria-pressed='true'] { outline: 2px solid #f5d23b; }
+.arrow-sample {
+  display: block;
+  width: 62px;
+  height: 14px;
+  margin: 6px auto 8px;
+  background:
+    linear-gradient(var(--pena), var(--pena)) left center / 18px 12px no-repeat,
+    linear-gradient(#cfd6de, #cfd6de) right center / 8px 8px no-repeat,
+    linear-gradient(var(--haste), var(--haste)) center / 100% 3px no-repeat;
+}

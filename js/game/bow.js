@@ -67,6 +67,11 @@ export function createBow({ x = 0, y = 1.62 } = {}) {
       return MIN_SPEED + (MAX_SPEED - MIN_SPEED) * this.power;
     },
 
+    /** Ângulo e força em texto, iguais na mira e na lembrança do último tiro. */
+    get leitura() {
+      return `${(this.angle * 57.2958).toFixed(1)}°  ·  ${Math.round(this.power * 100)}%`;
+    },
+
     /** Ponta da flecha, de onde ela realmente sai. */
     get tip() {
       const reach = 0.55 - this.power * 0.35; // recuada quando o arco está armado
@@ -239,56 +244,60 @@ function clamp(value, min, max) {
 }
 
 function drawArcher(ctx, camera, bow) {
-  const scale = camera.scale;
-  const feet = camera.toScreen(bow.x - 0.15, 0);
-  const hip = camera.toScreen(bow.x - 0.15, 0.95);
-  const shoulder = camera.toScreen(bow.x - 0.1, 1.55);
-  const head = camera.toScreen(bow.x - 0.08, 1.78);
-  const lw = Math.max(2, 0.075 * scale);
-
+  const s = camera.scale;
+  const P = (x, y) => camera.toScreen(bow.x + x, y);
+  const linha = (cor, largura, ...pts) => {
+    ctx.strokeStyle = cor;
+    ctx.lineWidth = Math.max(1.5, largura * s);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.stroke();
+  };
+  const forma = (cor, ...pts) => {
+    ctx.fillStyle = cor;
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+  };
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#2f3b4a';
-  ctx.lineWidth = lw;
+  ctx.lineJoin = 'round';
 
-  // Pernas afastadas, postura de tiro.
+  // Sombra no chão.
+  const chao = P(-0.13, 0);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
   ctx.beginPath();
-  ctx.moveTo(hip.x, hip.y);
-  ctx.lineTo(feet.x - 0.28 * scale, feet.y);
-  ctx.moveTo(hip.x, hip.y);
-  ctx.lineTo(feet.x + 0.3 * scale, feet.y);
-  ctx.stroke();
-
-  // Tronco.
-  ctx.beginPath();
-  ctx.moveTo(hip.x, hip.y);
-  ctx.lineTo(shoulder.x, shoulder.y);
-  ctx.stroke();
-
-  // Cabeça.
-  ctx.fillStyle = '#e8b98c';
-  ctx.beginPath();
-  ctx.arc(head.x, head.y - 0.06 * scale, 0.17 * scale, 0, Math.PI * 2);
+  ctx.ellipse(chao.x, chao.y, 0.6 * s, 0.09 * s, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Braço do arco (esticado) e braço da corda (dobrado conforme a força).
-  const grip = camera.toScreen(bow.x, bow.y);
-  ctx.strokeStyle = '#3c4b5e';
-  ctx.lineWidth = lw * 0.8;
-  ctx.beginPath();
-  ctx.moveTo(shoulder.x, shoulder.y);
-  ctx.lineTo(grip.x, grip.y);
-  ctx.stroke();
+  // Aljava nas costas, com as penas para fora.
+  linha('#6b4526', 0.13, P(-0.38, 1.5), P(-0.28, 1.02));
+  for (const d of [-0.05, 0, 0.05]) linha('#e2453c', 0.035, P(-0.39 + d, 1.55), P(-0.43 + d, 1.72));
 
-  const pull = bow.power * 0.5 + (bow.recoil > 0 ? -0.2 : 0);
-  const nock = camera.toScreen(
-    bow.x - Math.cos(bow.angle) * pull,
-    bow.y - Math.sin(bow.angle) * pull,
-  );
+  // Pernas afastadas, postura de tiro, e botas.
+  linha('#4a3d33', 0.13, P(-0.15, 0.92), P(-0.4, 0.06));
+  linha('#5a4a3e', 0.13, P(-0.15, 0.92), P(0.14, 0.06));
+  linha('#2c211a', 0.13, P(-0.42, 0.06), P(-0.33, 0.06));
+  linha('#2c211a', 0.13, P(0.12, 0.06), P(0.22, 0.06));
+
+  // Túnica e cinto.
+  forma('#2f6b46', P(-0.27, 1.55), P(0.05, 1.55), P(0.09, 0.78), P(-0.38, 0.78));
+  linha('#6b4526', 0.055, P(-0.33, 1.0), P(0.07, 1.0));
+
+  // Cabeça e capuz.
+  const head = P(-0.08, 1.82);
+  ctx.fillStyle = '#e8b98c';
   ctx.beginPath();
-  ctx.moveTo(shoulder.x, shoulder.y);
-  ctx.lineTo(shoulder.x + 0.1 * scale, shoulder.y + 0.22 * scale);
-  ctx.lineTo(nock.x, nock.y);
-  ctx.stroke();
+  ctx.arc(head.x, head.y, 0.15 * s, 0, Math.PI * 2);
+  ctx.fill();
+  forma('#245538', P(0.06, 1.93), P(-0.05, 2.04), P(-0.24, 1.98), P(-0.36, 1.72), P(-0.26, 1.54), P(-0.1, 1.62), P(-0.13, 1.86));
+
+  // Braço do arco (esticado) e braço da corda (dobrado conforme a força).
+  const ombro = P(-0.1, 1.5);
+  linha('#3a7d54', 0.1, ombro, camera.toScreen(bow.x, bow.y));
+  const pull = bow.power * 0.5 + (bow.recoil > 0 ? -0.2 : 0);
+  const nock = camera.toScreen(bow.x - Math.cos(bow.angle) * pull, bow.y - Math.sin(bow.angle) * pull);
+  linha('#3a7d54', 0.1, ombro, P(-0.34 - pull * 0.3, 1.45), nock);
 }
 
 function drawBow(ctx, camera, bow) {

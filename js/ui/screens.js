@@ -6,6 +6,7 @@
  */
 
 import { LEVELS, dailyLevel } from '../game/levels.js';
+import { FLECHAS, flechaEscolhida } from '../game/flechas.js';
 import { save } from '../engine/storage.js';
 import { sfx } from '../engine/audio.js';
 
@@ -57,7 +58,9 @@ export function createScreens(root, actions) {
         button('Jogar', () => actions.playNext(), 'primary'),
         button('Níveis', () => screens.levelSelect()),
         button(dailyLabel(), () => actions.daily()),
+        button(rotuloInfinito(), () => actions.infinite()),
         button('Prática', () => actions.practice()),
+        button('Flechas', () => screens.arrows()),
       );
       box.append(actionsRow);
 
@@ -110,6 +113,35 @@ export function createScreens(root, actions) {
       box.append(el('div', 'actions').also((row) => row.append(button('Voltar', () => screens.menu()))));
     },
 
+    /** Coleção de flechas: escolher uma, ou ver quantas estrelas faltam. */
+    arrows() {
+      current = 'arrows';
+      const total = save.totalStars();
+      const atual = flechaEscolhida(save.settings.flecha, total).id;
+      const box = panel('Flechas', `Você tem ★ ${total}. Muda só a aparência.`);
+      const grid = el('div', 'arrow-grid');
+      for (const f of FLECHAS) {
+        const aberta = total >= f.estrelas;
+        const card = el('button', `level-card arrow-card${aberta ? '' : ' locked'}`);
+        card.type = 'button';
+        card.disabled = !aberta;
+        card.setAttribute('aria-pressed', String(f.id === atual));
+        const amostra = el('span', 'arrow-sample');
+        amostra.style.setProperty('--haste', f.haste);
+        amostra.style.setProperty('--pena', f.pena);
+        card.append(amostra, el('span', 'level-name', f.nome),
+          el('span', 'level-stars', !aberta ? `🔒 ★ ${f.estrelas}` : f.id === atual ? 'em uso' : 'usar'));
+        card.addEventListener('click', () => {
+          sfx.click();
+          save.setSetting('flecha', f.id);
+          screens.arrows();
+        });
+        grid.append(card);
+      }
+      box.append(grid);
+      box.append(el('div', 'actions').also((row) => row.append(button('Voltar', () => screens.menu()))));
+    },
+
     pause() {
       current = 'pause';
       const box = panel('Pausa');
@@ -134,17 +166,20 @@ export function createScreens(root, actions) {
         data.levelName,
       );
 
-      box.append(el('div', 'stars-big', starString(data.stars)));
+      if (!data.infinite) box.append(el('div', 'stars-big', starString(data.stars)));
       box.append(el('p', 'score-big', `${data.score} pontos`));
       if (data.record) box.append(el('p', 'record', 'Novo recorde!'));
+      if (data.novaFlecha) box.append(el('p', 'record', `Flecha nova: ${data.novaFlecha}! Escolha em “Flechas”, no menu.`));
 
       const hits = data.shots.filter((s) => s.ring > 0).length;
       const xs = data.shots.filter((s) => s.bullseye).length;
       box.append(el('p', 'stats',
         `${hits}/${data.shots.length} no alvo · ${xs} no X · melhor combo ×${(1 + data.bestCombo * 0.5).toFixed(1)}`));
 
-      if (data.daily) {
-        box.append(el('p', 'hint-text', `Seu melhor de hoje: ${data.best} pontos. Amanhã tem um desafio novo.`));
+      if (data.daily || data.infinite) {
+        box.append(el('p', 'hint-text', data.infinite
+          ? `Seu recorde no infinito: ${data.best} pontos.`
+          : `Seu melhor de hoje: ${data.best} pontos. Amanhã tem um desafio novo.`));
         const row = el('div', 'actions');
         row.append(button('Tentar de novo', () => actions.restart(), 'primary'));
         row.append(button('Menu', () => actions.toMenu()));
@@ -194,6 +229,11 @@ function toggle(label, initial, onChange) {
 function dailyLabel() {
   const best = save.levelResult(dailyLevel().id).score;
   return best > 0 ? `Desafio do dia · ${best}` : 'Desafio do dia';
+}
+
+function rotuloInfinito() {
+  const best = save.levelResult('infinito').score;
+  return best > 0 ? `Infinito · ${best}` : 'Infinito';
 }
 
 function el(tag, className = '', text = '') {

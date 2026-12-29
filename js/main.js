@@ -10,7 +10,10 @@ import { save } from './engine/storage.js';
 import { sfx } from './engine/audio.js';
 
 import { createLevel } from './game/level.js';
-import { LEVELS, PRACTICE, dailyLevel } from './game/levels.js';
+import { FLECHAS, flechaEscolhida } from './game/flechas.js';
+import { TEMAS } from './game/temas.js';
+import { createScenery, drawSky, drawScenery } from './game/scenery.js';
+import { LEVELS, PRACTICE, INFINITO, dailyLevel } from './game/levels.js';
 import { PHYSICS_DT } from './game/physics.js';
 
 import { drawHud, drawHint, drawScope, drawOffscreenTarget } from './ui/hud.js';
@@ -32,6 +35,7 @@ const state = {
   levelIndex: 0,
   practice: false,
   daily: false,
+  infinite: false,
   motion: true,
 };
 
@@ -48,8 +52,9 @@ const screens = createScreens(ui, {
   playNext: () => startLevel(nextPlayableIndex()),
   playLevel: (index) => startLevel(index),
   practice: () => startPractice(),
+  infinite: () => startInfinite(),
   daily: () => startDaily(),
-  restart: () => (state.daily ? startDaily() : state.practice ? startPractice() : startLevel(state.levelIndex)),
+  restart: () => restart(),
   resume: () => resume(),
   toMenu: () => toMenu(),
   setMotion,
@@ -93,14 +98,14 @@ function nextPlayableIndex() {
   return LEVELS.length - 1;
 }
 
-function startLevel(index) {
-  state.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
-  state.practice = false;
-  state.daily = false;
-  state.level = createLevel(LEVELS[state.levelIndex], {
+/** Começa qualquer modo: só um dos três sinais fica ligado por vez. */
+function begin(spec, { practice = false, daily = false, infinite = false } = {}) {
+  Object.assign(state, { practice, daily, infinite });
+  state.level = createLevel(spec, {
     camera,
     particles,
     motionEnabled: state.motion,
+    flecha: flechaEscolhida(save.settings.flecha, save.totalStars()),
   });
   particles.clear();
   state.mode = 'playing';
@@ -108,24 +113,20 @@ function startLevel(index) {
   showPlayChrome(true);
 }
 
-function startPractice() {
-  state.practice = true;
-  state.daily = false;
-  state.level = createLevel(PRACTICE, { camera, particles, motionEnabled: state.motion });
-  particles.clear();
-  state.mode = 'playing';
-  screens.hide();
-  showPlayChrome(true);
+function startLevel(index) {
+  state.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+  begin(LEVELS[state.levelIndex]);
 }
 
-function startDaily() {
-  state.practice = false;
-  state.daily = true;
-  state.level = createLevel(dailyLevel(), { camera, particles, motionEnabled: state.motion });
-  particles.clear();
-  state.mode = 'playing';
-  screens.hide();
-  showPlayChrome(true);
+const startPractice = () => begin(PRACTICE, { practice: true });
+const startDaily = () => begin(dailyLevel(), { daily: true });
+const startInfinite = () => begin(INFINITO, { infinite: true });
+
+function restart() {
+  if (state.daily) startDaily();
+  else if (state.practice) startPractice();
+  else if (state.infinite) startInfinite();
+  else startLevel(state.levelIndex);
 }
 
 function pause() {
@@ -170,8 +171,19 @@ function finishLevel() {
     return;
   }
 
+  if (state.infinite) {
+    const record = save.recordLevel(INFINITO.id, { stars: 0, score: level.score });
+    screens.result({
+      levelName: `Modo infinito · chegou ao alvo ${level.rodada}`, score: level.score, stars: 0, shots: level.shots,
+      bestCombo: level.bestCombo, infinite: true, best: record.score, record: record.improved && level.score > 0,
+    });
+    return;
+  }
+
   const spec = LEVELS[state.levelIndex];
+  const antes = save.totalStars();
   const record = save.recordLevel(spec.id, { stars: level.stars, score: level.score });
+  const depois = save.totalStars();
 
   screens.result({
     levelName: spec.name,
@@ -182,6 +194,7 @@ function finishLevel() {
     targetScore: spec.target,
     isLast: state.levelIndex === LEVELS.length - 1,
     record: record.improved && level.stars > 0,
+    novaFlecha: FLECHAS.find((f) => f.estrelas > antes && f.estrelas <= depois)?.nome,
   });
 }
 
@@ -243,7 +256,7 @@ function handleDiscreteInput() {
   const level = state.level;
 
   if (input.wasPressed('KeyR')) {
-    state.practice ? startPractice() : startLevel(state.levelIndex);
+    restart();
     return;
   }
 
@@ -313,35 +326,22 @@ const loop = createLoop({
   },
 });
 
-/** Fundo tranquilo por trás do menu. */
+/** Fundo do menu: um cenário do jogo passeando devagar. */
 let backdropTime = 0;
+const temasDoMenu = Object.keys(TEMAS);
+const menuScenery = createScenery({ distance: 60, tema: temasDoMenu[Math.floor(Date.now() / 36e5) % temasDoMenu.length] }, 77);
 function drawMenuBackdrop() {
   backdropTime += 1 / 60;
-  const gradient = ctx.createLinearGradient(0, 0, 0, camera.height);
-  gradient.addColorStop(0, '#12233b');
-  gradient.addColorStop(0.6, '#2b5470');
-  gradient.addColorStop(1, '#7d9a86');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, camera.width, camera.height);
-
-  // Alvo grande e discreto ao fundo, girando devagar.
-  const cx = camera.width * 0.78;
-  const cy = camera.height * 0.42;
-  const radius = Math.min(camera.width, camera.height) * 0.28;
-  const colors = ['#f5d23b', '#e2453c', '#4a9fe0', '#1b1b1b', '#f7f7f7'];
-  ctx.globalAlpha = 0.13;
-  for (let i = 5; i >= 1; i -= 1) {
-    ctx.fillStyle = colors[5 - i];
-    ctx.beginPath();
-    ctx.arc(cx, cy + Math.sin(backdropTime * 0.6) * 6, (radius * i) / 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+  const scale = 26;
+  const passeio = state.motion ? Math.sin(backdropTime * 0.05) * 12 : 0;
+  camera.snap(30 + passeio, (0.3 * camera.height) / scale, scale);
+  drawSky(ctx, camera.width, camera.height, menuScenery.tema, backdropTime);
+  drawScenery(ctx, camera, menuScenery, backdropTime, 3);
 }
 
 // Gancho de depuração: permite dirigir o jogo pelo console (e pelos testes
 // de navegador) sem tocar no resto da arquitetura.
-window.__game = { state, startLevel, startPractice, startDaily, toMenu, pause, resume, camera, input };
+window.__game = { state, startLevel, startPractice, startDaily, startInfinite, toMenu, pause, resume, camera, input };
 
 loop.start();
 toMenu();

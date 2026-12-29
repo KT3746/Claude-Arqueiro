@@ -3,11 +3,12 @@
  * contra alvo, balões, obstáculos e chão.
  */
 
+import { FLECHAS } from './flechas.js';
 import { step, headingOf, crossVerticalPlane, crossHorizontalPlane } from './physics.js';
 
 const TRAIL_MAX = 26;
 
-export function createArrow(state) {
+export function createArrow(state, visual = FLECHAS[0]) {
   return {
     ...state,
     prev: { x: state.x, y: state.y },
@@ -119,7 +120,7 @@ export function createArrow(state) {
           const a = camera.toScreen(this.trail[i - 1].x, this.trail[i - 1].y);
           const b = camera.toScreen(this.trail[i].x, this.trail[i].y);
           const alpha = (i / this.trail.length) * 0.5;
-          ctx.strokeStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
+          ctx.strokeStyle = `rgba(${visual.rastro}, ${alpha.toFixed(3)})`;
           ctx.lineWidth = Math.max(0.8, (i / this.trail.length) * 0.05 * camera.scale);
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
@@ -135,7 +136,7 @@ export function createArrow(state) {
       ctx.rotate(-this.heading);
 
       // Haste.
-      ctx.strokeStyle = '#e6c458';
+      ctx.strokeStyle = visual.haste;
       ctx.lineWidth = Math.max(1.2, 0.024 * camera.scale);
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -152,7 +153,7 @@ export function createArrow(state) {
       ctx.fill();
 
       // Empenas.
-      ctx.fillStyle = '#e2453c';
+      ctx.fillStyle = visual.pena;
       ctx.beginPath();
       ctx.moveTo(-length, 0);
       ctx.lineTo(-length * 0.76, -length * 0.13);

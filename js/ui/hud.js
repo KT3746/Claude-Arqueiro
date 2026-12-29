@@ -24,14 +24,15 @@ export function drawHud(ctx, level, { width }) {
   ctx.font = '500 12px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   const goal = level.infiniteArrows ? null : nextStarAt(level.stars, level.spec.target);
-  ctx.fillText(goal ? `próxima estrela: ${goal}` : 'pontos', 18, 44);
+  ctx.fillText(level.spec.infinito ? `alvo ${level.rodada} · ${Math.round(level.target.x)} m`
+    : goal ? `próxima estrela: ${goal}` : 'pontos', 18, 44);
 
   // Flechas restantes, desenhadas como pequenas flechas.
-  if (level.infiniteArrows) {
+  if (level.infiniteArrows || level.spec.infinito) {
     ctx.textAlign = 'center';
     ctx.font = '600 14px system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('flechas ∞', width / 2, 27);
+    ctx.fillText(level.infiniteArrows ? 'flechas ∞' : `flechas: ${level.arrowsLeft}`, width / 2, 27);
   } else {
     const total = level.spec.arrows;
     const spacing = Math.min(16, (width * 0.3) / Math.max(1, total));
@@ -124,10 +125,10 @@ export function drawScope(ctx, level, camera) {
   ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
   ctx.clip();
 
-  ctx.fillStyle = '#5d7f8c';
+  ctx.fillStyle = level.scenery.tema.ceu[1];
   ctx.fillRect(left, top, size, size);
   const horizon = lens.toScreen(target.x, 0).y;
-  ctx.fillStyle = '#3f6b3a';
+  ctx.fillStyle = level.scenery.tema.chao[0];
   ctx.fillRect(left, horizon, size, size);
 
   target.draw(ctx, lens);
@@ -171,7 +172,7 @@ export function drawOffscreenTarget(ctx, level, camera) {
   if (p.x <= camera.width - 8) return;
 
   const y = Math.max(80, Math.min(camera.height - 40, p.y));
-  const x = camera.width - 22;
+  const x = camera.width - (camera.width > camera.height ? 146 : 22); // deitado, à esquerda dos botões
 
   ctx.save();
   ctx.fillStyle = 'rgba(12, 20, 30, 0.6)';
@@ -203,7 +204,7 @@ export function drawOffscreenTarget(ctx, level, camera) {
  * de ajuste fino — o que o jogador precisa ver enquanto aprende a puxar.
  */
 export function drawHint(ctx, level, { width, height }) {
-  if (!level.spec.hint || level.shots.length > 0) return;
+  if (!level.spec.hint || level.shots.length > 0 || level.bow.dragging || level.arrow) return;
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

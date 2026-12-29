@@ -57,8 +57,8 @@ export function createTarget(spec) {
       };
     },
 
-    stickArrow(offset, angle) {
-      this.arrows.push({ offset, angle });
+    stickArrow(offset, angle, visual) {
+      this.arrows.push({ offset, angle, visual });
     },
 
     draw(ctx, camera) {
@@ -102,27 +102,27 @@ export function createTarget(spec) {
 
       // Flechas cravadas acompanham o alvo enquanto ele se move.
       for (const arrow of this.arrows) {
-        drawStuckArrow(ctx, camera, this.x, this.y + arrow.offset, arrow.angle);
+        drawStuckArrow(ctx, camera, this.x, this.y + arrow.offset, arrow.angle, arrow.visual);
       }
     },
   };
 }
 
 /** Flecha curta, vista de lado, cravada num ponto. */
-export function drawStuckArrow(ctx, camera, x, y, angle) {
+export function drawStuckArrow(ctx, camera, x, y, angle, visual) {
   const p = camera.toScreen(x, y);
   const length = 0.75 * camera.scale;
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(-angle);
-  ctx.strokeStyle = '#c9a227';
+  ctx.strokeStyle = visual?.haste ?? '#c9a227';
   ctx.lineWidth = Math.max(1, 0.02 * camera.scale);
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(-length, 0);
   ctx.stroke();
   // Empenas.
-  ctx.fillStyle = '#e2453c';
+  ctx.fillStyle = visual?.pena ?? '#e2453c';
   ctx.beginPath();
   ctx.moveTo(-length, 0);
   ctx.lineTo(-length * 0.78, -length * 0.12);
@@ -214,8 +214,21 @@ export function createObstacle(spec) {
       const top = camera.toScreen(this.x - this.width / 2, this.y + this.height);
       const w = this.width * camera.scale;
       const h = this.height * camera.scale;
-      ctx.fillStyle = this.color;
+      ctx.fillStyle = '#7d7468';
       ctx.fillRect(top.x, top.y, w, h);
+      // Fiadas de pedra desencontradas.
+      ctx.strokeStyle = 'rgba(30, 24, 20, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const fiada = Math.max(6, 0.45 * camera.scale);
+      for (let y = 0, i = 0; y < h; y += fiada, i += 1) {
+        ctx.moveTo(top.x, top.y + y);
+        ctx.lineTo(top.x + w, top.y + y);
+        const jx = top.x + w * (i % 2 ? 0.35 : 0.7);
+        ctx.moveTo(jx, top.y + y);
+        ctx.lineTo(jx, top.y + Math.min(h, y + fiada));
+      }
+      ctx.stroke();
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
       ctx.fillRect(top.x + w * 0.62, top.y, w * 0.38, h);
     },

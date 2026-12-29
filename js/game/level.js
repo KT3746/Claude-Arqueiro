@@ -8,9 +8,11 @@
 import { createArrow } from './arrow.js';
 import { createBow } from './bow.js';
 import { createTarget, createBalloon, createObstacle } from './target.js';
-import { createScenery, drawScenery, drawSky, drawWindFlag } from './scenery.js';
+import { createScenery, drawScenery, drawSky, drawWindFlag, drawClima } from './scenery.js';
+import { rodadaInfinita } from './levels.js';
 import { GRAVITY, DRAG } from './physics.js';
 import { pointsFor, starsFor, keepsCombo, labelFor } from './scoring.js';
+import { FLECHAS } from './flechas.js';
 import { sfx } from '../engine/audio.js';
 
 /** Pausa depois que a flecha para, antes de rearmar o arco. */
@@ -20,9 +22,18 @@ const SETTLE_TIME = 1.1;
 const SLOWMO_RADIUS = 0.35;
 
 /** Menor escala aceitável ao mirar (px/m): abaixo disso o arqueiro some. */
-const MIN_AIM_SCALE = 20;
+const MIN_AIM_SCALE = 15;
+const MIN_AIM_SCALE_DEITADO = 10.5;
 
-export function createLevel(spec, { camera, particles, motionEnabled = true }) {
+/** Faixa à direita ocupada pelos botões de ajuste fino com a tela deitada (px). */
+const FAIXA_BOTOES = 125;
+
+/** Zoom ao acompanhar a flecha (px/m): mais perto que ao mirar. */
+const MIN_FLY_SCALE = 22;
+
+export function createLevel(spec, { camera, particles, motionEnabled = true, flecha = FLECHAS[0] }) {
+  // Cópia rasa: o modo infinito troca o alvo no meio e não pode mexer na tabela.
+  spec = { ...spec };
   const wind = { base: spec.wind?.base ?? 0, gust: spec.wind?.gust ?? 0, current: spec.wind?.base ?? 0, phase: 0 };
 
   const level = {
@@ -35,6 +46,10 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
 
     state: 'aiming',
     arrow: null,
+    flecha,
+    /** Voo anterior, para a mira se corrigir em cima dele. */
+    ultimo: null,
+    rodada: 1,
     arrowsLeft: spec.arrows,
     score: 0,
     combo: 0,
@@ -60,7 +75,7 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
     },
 
     get stars() {
-      return this.infiniteArrows ? 0 : starsFor(this.score, spec.target);
+      return this.infiniteArrows || spec.infinito ? 0 : starsFor(this.score, spec.target);
     },
 
     /** O arco aceita comandos agora? */
@@ -72,7 +87,9 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
 
     fire() {
       if (!this.canAim) return false;
-      this.arrow = createArrow(this.bow.shot());
+      const leitura = this.bow.leitura;
+      this.arrow = createArrow(this.bow.shot(), this.flecha);
+      this.ultimo = { pontos: [], leitura };
       this.state = 'flying';
       this.slowmo = 1;
       sfx.release(this.bow.power);
@@ -109,6 +126,10 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
           obstacles: this.obstacles,
           maxX: this.target.x + 45,
         });
+        this.ultimo.pontos.push({ x: this.arrow.x, y: this.arrow.y });
+        if (this.flecha.faiscas && Math.random() < 0.35) {
+          particles.burst(this.arrow.x, this.arrow.y, 1, { color: this.flecha.faiscas, speed: 0.8, life: 0.5, size: 0.05, gravity: 1 });
+        }
         this.updateSlowmo();
         if (event) this.resolve(event);
       }
@@ -159,7 +180,7 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
         this.combo = keepsCombo(event.ring) ? this.combo + 1 : 0;
         this.bestCombo = Math.max(this.bestCombo, this.combo);
 
-        this.target.stickArrow(event.offset, this.arrow.heading);
+        this.target.stickArrow(event.offset, this.arrow.heading, this.flecha);
         this.addFloater(event.x, event.y + 0.6, `${labelFor(event)} +${points}`, event.bullseye ? '#f5d23b' : '#ffffff');
 
         if (event.bullseye) {
@@ -199,15 +220,34 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
 
     nextArrow() {
       this.arrow = null;
-      if (!this.infiniteArrows) this.arrowsLeft -= 1;
+      const tiro = this.shots.at(-1);
+      const devolve = spec.infinito && tiro?.ring >= 9;
+      if (!this.infiniteArrows && !devolve) this.arrowsLeft -= 1;
+      if (spec.infinito && tiro?.ring > 0 && this.arrowsLeft > 0) this.novaRodada();
 
       if (!this.infiniteArrows && this.arrowsLeft <= 0) {
         this.state = 'finished';
         this.finished = true;
-        if (this.stars > 0) sfx.fanfare();
+        if (this.stars > 0 || (spec.infinito && this.rodada > 5)) sfx.fanfare();
         return;
       }
       this.state = 'aiming';
+    },
+
+    /** Modo infinito: alvo novo, mais difícil, sem parar o jogo. */
+    novaRodada() {
+      this.rodada += 1;
+      Object.assign(spec, { motion: undefined }, rodadaInfinita(this.rodada));
+      this.target = createTarget(spec);
+      this.scenery = createScenery(spec, hashId(spec.id) + Math.floor(this.rodada / 4));
+      wind.base = spec.wind.base;
+      wind.gust = spec.wind.gust;
+      this.ultimo = null; // o voo antigo era para outro alvo
+      if (this.rodada % 5 === 0) {
+        this.arrowsLeft += 1;
+        this.addFloater(this.bow.x + 2, 3.4, '+1 flecha', '#7ee081');
+        sfx.vez();
+      }
     },
 
     // ---------------------------------------------------------------- câmera
@@ -215,7 +255,7 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
     updateCamera(dt) {
       if (this.state === 'flying' && this.arrow) {
         // Segue a flecha, olhando um pouco à frente dela.
-        const scale = this.slowmo < 1 ? 52 : Math.max(MIN_AIM_SCALE, this.fitScale() * 1.5);
+        const scale = this.slowmo < 1 ? 52 : Math.max(MIN_FLY_SCALE, this.fitScale() * 1.5);
         const lookAhead = Math.min(6, this.arrow.vx * 0.2);
         camera.lookAt(
           this.arrow.x + lookAhead,
@@ -249,18 +289,27 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
      * borda cuidam dele.
      */
     aimScale() {
-      return Math.max(MIN_AIM_SCALE, this.fitScale());
+      return Math.max(this.minAimScale, this.fitScale());
+    },
+
+    /** Em pé os botões ficam abaixo do chão; deitado, cobririam o alvo. */
+    get faixaDireita() {
+      return camera.width > camera.height ? FAIXA_BOTOES : 0;
+    },
+
+    get minAimScale() {
+      return this.faixaDireita ? MIN_AIM_SCALE_DEITADO : MIN_AIM_SCALE;
     },
 
     /** O campo inteiro cabe na tela sem ficar minúsculo? */
     fieldFits() {
-      return this.fitScale() >= MIN_AIM_SCALE;
+      return this.fitScale() >= this.minAimScale;
     },
 
     /** Centro horizontal da câmera ao mirar. */
     aimCenterX(scale) {
       return this.fieldFits()
-        ? (this.target.x + 2) / 2
+        ? (this.target.x + 2 + this.faixaDireita / scale) / 2
         : this.bow.x - 2 + camera.width / 2 / scale;
     },
 
@@ -268,7 +317,7 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
     fitScale() {
       const worldWidth = this.target.x + 7;
       const worldHeight = Math.max(7, this.highestPoint() + 2.5);
-      return Math.min(camera.width / worldWidth, camera.height / worldHeight);
+      return Math.min((camera.width - this.faixaDireita) / worldWidth, camera.height / worldHeight);
     },
 
     highestPoint() {
@@ -295,7 +344,8 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
     // ---------------------------------------------------------------- desenho
 
     draw(ctx) {
-      drawSky(ctx, camera.width, camera.height);
+      const { tema } = this.scenery;
+      drawSky(ctx, camera.width, camera.height, tema, this.time);
       drawScenery(ctx, camera, this.scenery, this.time, wind.current);
 
       for (const obstacle of this.obstacles) obstacle.draw(ctx, camera);
@@ -303,17 +353,37 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
       this.target.draw(ctx, camera);
       for (const balloon of this.balloons) balloon.draw(ctx, camera);
 
+      if (this.canAim) this.drawUltimo(ctx);
       if (this.canAim && spec.guide) this.drawGuide(ctx);
 
       this.bow.draw(ctx, camera, { showString: this.state !== 'flying' || this.bow.recoil > 0 });
       if (this.arrow) this.arrow.draw(ctx, camera);
 
       particles.draw(ctx, camera);
+      if (this.motionEnabled) drawClima(ctx, camera, tema, this.time, wind.current);
       this.drawFloaters(ctx);
       if (this.canAim) {
         this.drawAimHint(ctx);
         this.bow.drawDragGuide(ctx);
       }
+    },
+
+    /** Caminho do tiro anterior, tracejado: erra-se uma vez, corrige-se na próxima. */
+    drawUltimo(ctx) {
+      const pontos = this.ultimo?.pontos;
+      if (!pontos || pontos.length < 2) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 210, 74, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 7]);
+      ctx.beginPath();
+      pontos.forEach((q, i) => {
+        const p = camera.toScreen(q.x, q.y);
+        if (i) ctx.lineTo(p.x, p.y);
+        else ctx.moveTo(p.x, p.y);
+      });
+      ctx.stroke();
+      ctx.restore();
     },
 
     /** Trajetória prevista, pontilhada e desbotando com a distância. */
@@ -347,7 +417,7 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
       ctx.font = '600 13px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const leitura = `${(this.bow.angle * 57.2958).toFixed(1)}°  ·  ${Math.round(this.bow.power * 100)}%`;
+      const { leitura } = this.bow;
       // O arqueiro fica encostado na borda esquerda: centrar o texto nele
       // jogaria metade dos números para fora da tela.
       const meia = ctx.measureText(leitura).width / 2 + 8;
@@ -358,6 +428,14 @@ export function createLevel(spec, { camera, particles, motionEnabled = true }) {
       ctx.strokeText(leitura, lx, ly);
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.fillText(leitura, lx, ly);
+      if (this.ultimo) {
+        const antes = `antes: ${this.ultimo.leitura}`;
+        ctx.font = '600 11px system-ui, sans-serif';
+        const ax = Math.max(lx, ctx.measureText(antes).width / 2 + 8);
+        ctx.strokeText(antes, ax, ly + 17);
+        ctx.fillStyle = '#ffd24a';
+        ctx.fillText(antes, ax, ly + 17);
+      }
       ctx.restore();
 
       if (!this.bow.dragging) return;
